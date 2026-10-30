@@ -1,0 +1,5 @@
+{
+  "name": "cockpit",
+  "owner": { "name": "carnufex" },
+  "plugins": [{ "name": "cockpit", "source": "./" }]
+}

@@ -14,6 +14,13 @@ export type TurnRecord = {
   contextPercent: number | null
 }
 
+// Output speed of one model request: tokens/s from its first streamed piece to
+// its end, exact from the API's output_tokens.
+export type Rate = { at: number; tps: number; output: number; ms: number; model: string }
+
+// The request streaming now: an estimate from the streamed characters.
+export type LiveRate = { tps: number; at: number } | null
+
 export type Slice = { name: string; tokens: number }
 
 export type Snapshot = {
@@ -83,6 +90,8 @@ declare module 'claude-code' {
       turns: Shaped<TurnRecord[]>
       snapshot: Shaped<Snapshot | null>
       warnings: Shaped<Warning[]>
+      rates: Shaped<Rate[]>
+      liveRate: Shaped<LiveRate>
       isHidden: boolean
     }
   }

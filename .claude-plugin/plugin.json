@@ -1,6 +1,6 @@
 {
   "name": "cockpit",
-  "version": "0.4.0",
-  "description": "En personlig cockpit: projektets milstolpar, issues och vad som behöver dig, animerade förklaringar, tokenkartan och sessionsvakten",
+  "version": "0.5.0",
+  "description": "En personlig cockpit: projektets milstolpar, issues och vad som behöver dig, animerade förklaringar, tokenkartan med tokens per sekund och sessionsvakten",
   "types": "./types/index.d.ts"
 }

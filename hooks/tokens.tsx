@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, RenderInput, SessionContextBreakdown } from 'claude-code'
 
-import type { Check, JudgeCost, Slice, Snapshot, TurnRecord, Warning } from '../types'
+import type { Check, JudgeCost, LiveRate, Rate, Slice, Snapshot, TurnRecord, Warning } from '../types'
 import {
   JUDGE_SYSTEM,
   QUIET_GROWTH,
@@ -17,6 +17,7 @@ import {
 } from './topic'
 import { ASK_PREFIX } from './explain'
 import { openCockpit } from './shared'
+import { formatTps, median } from './speed'
 
 // Change a tag when that value's fields change: it declines what an earlier
 // version stored, which outlives a reload.
@@ -27,6 +28,9 @@ const turns = atom({ plugin: 'cockpit', key: 'turns' } as const, [], { shape: 't
 const snapshot = atom({ plugin: 'cockpit', key: 'snapshot' } as const, null, { shape: 'snapshot-1' })
 const warnings = atom({ plugin: 'cockpit', key: 'warnings' } as const, [], { shape: 'warnings-1' })
 const isHidden = atom({ plugin: 'cockpit', key: 'isHidden' } as const, false)
+// Written by speed.ts; same keys and shapes as there.
+const rates = atom({ plugin: 'cockpit', key: 'rates' } as const, [] as Rate[], { shape: 'rates-1' })
+const liveRate = atom({ plugin: 'cockpit', key: 'liveRate' } as const, null as LiveRate, { shape: 'live-1' })
 
 // Thresholds, in tokens unless named otherwise.
 const BIG_RESULT = 10_000
@@ -220,9 +224,16 @@ export async function tokensReport($: EngineInterface) {
   await takeSnapshot($).catch(() => undefined)
   const check = await read($, lastCheck)
   const checkLine = `Sessionsvakten, senaste prompt: ${check ? check.outcome : 'ingen kontrollerad än'}`
+  const speed = await read($, rates)
+  const lastSpeed = speed.at(-1)
+  const speedLine =
+    lastSpeed === undefined
+      ? 'Hastighet: inga anrop mätta än.'
+      : `Hastighet: senaste ${formatTps(lastSpeed.tps)}, median ${formatTps(median(speed.map(r => r.tps)))} över ${speed.length} anrop`
 
   return `${report(await read($, snapshot), await read($, warnings))}
 
+${speedLine}
 ${checkLine}
 ${costLine(await read($, cost))}`
 }
@@ -234,6 +245,9 @@ export async function drawTokens($: EngineInterface, e: RenderInput<'Pane'>) {
     const list = await read($, warnings)
     const check = await read($, lastCheck)
     const spentSoFar = await read($, cost)
+    const speed = await read($, rates)
+    const speedPeak = Math.max(1, ...speed.slice(-60).map(r => r.tps))
+    const lastSpeed = speed.at(-1)
     const width = Math.max(10, (e.props.bodyColumns ?? 60) - LABEL - 10)
 
     const lane = (label: string, color: string, n: number, value: string, isSub = false) => (
@@ -250,8 +264,37 @@ export async function drawTokens($: EngineInterface, e: RenderInput<'Pane'>) {
       </Box>
     )
 
+    const speedSection = (
+    <Box flexDirection="column">
+      <Text weight="semibold">Hastighet (ut-tokens per sekund, per modellanrop)</Text>
+      {lastSpeed === undefined && <Text dimColor>Inga anrop mätta än.</Text>}
+      {lastSpeed !== undefined && (
+        <Box flexDirection="row">
+          <Text mono>{'Tokens/s'.padEnd(LABEL)}</Text>
+          <Text mono color="success">
+            {speed.slice(-width).map(r => spark(r.tps, speedPeak)).join('')}
+          </Text>
+          <Text mono dimColor>
+            {' ' + formatTps(lastSpeed.tps)}
+          </Text>
+        </Box>
+      )}
+      {lastSpeed !== undefined && (
+        <Text dimColor>
+          Senaste {formatTps(lastSpeed.tps)} ({lastSpeed.model}) · median{' '}
+          {formatTps(median(speed.map(r => r.tps)))} över {speed.length} anrop
+        </Text>
+      )}
+    </Box>
+    )
+
     if (!snap) {
-      return <Text dimColor>Ingen mätning än: den kommer efter nästa tur.</Text>
+      return (
+        <Box flexDirection="column" gap={1}>
+          <Text dimColor>Ingen mätning än: den kommer efter nästa tur.</Text>
+          {speedSection}
+        </Box>
+      )
     }
 
     const used = snap.categories.reduce((sum, c) => sum + c.tokens, 0)
@@ -321,6 +364,8 @@ export async function drawTokens($: EngineInterface, e: RenderInput<'Pane'>) {
             </Box>
           )}
         </Box>
+
+        {speedSection}
 
         <Box flexDirection="column">
           <Text weight="semibold">Sessionsvakten</Text>
@@ -592,8 +637,12 @@ export function registerTokens(on: On) {
     const history = await read($, turns)
     const list = await read($, warnings)
     const check = await read($, lastCheck)
+    const speed = await read($, rates)
+    const live = await read($, liveRate)
     const isQuiet =
-      e.props.hasSurvey || (history.length === 0 && list.length === 0 && check === null) || (await read($, isHidden))
+      e.props.hasSurvey ||
+      (history.length === 0 && list.length === 0 && check === null && speed.length === 0 && live === null) ||
+      (await read($, isHidden))
 
     if (isQuiet) {
       return next(e)
@@ -607,12 +656,15 @@ export function registerTokens(on: On) {
       ? `Kontext ${turn.contextPercent ?? '?'}% · senaste tur ${k(input)} in, ` +
         `${input > 0 ? Math.round((100 * turn.cacheRead) / input) : 0}% från cache`
       : 'cockpit'
+    const lastRate = speed.at(-1)
+    const tps = live ? ` · ~${formatTps(live.tps)}` : lastRate ? ` · ${formatTps(lastRate.tps)}` : ''
 
     // One row: the latest check's outcome is in the Tokens tab, not here.
     return (
       <Box flexDirection="row" gap={1}>
         <Text dimColor={latest === undefined} wrap="truncate-end">
           {figures}
+          {tps}
           {latest ? ` · ⚠ ${latest.text}` : ''}
         </Text>
         <Button key="map" label="Cockpit" onPress={() => openCockpit($, 'tokens')} />

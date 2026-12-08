@@ -4,7 +4,9 @@ En personlig cockpit för Claude Code: en panel bredvid chatten med tre flikar.
 
 - **Projekt**: milstolpar, öppna PR:er, issues per område och vad som väntar på dig (granskningar, blockerade issues, ADR:er som inte är beslutade) i sessionens GitHub-repo. Hämtas med `gh`.
 - **Förklara**: animerade förklaringar som Claude ritar som SVG, till exempel hur en funktion fungerar eller vad en ändring gör.
-- **Tokens**: kontextfönstret per kategori, tokens per tur och varningar för stora verktygsresultat, upprepade läsningar och cache som skrivits om.
+- **Tokens**: kontextfönstret per kategori, tokens per tur, hastigheten i tokens per sekund och varningar för stora verktygsresultat, upprepade läsningar och cache som skrivits om.
+
+Bandet ovanför prompten visar hastigheten för senaste modellanropet (ut-tokens per sekund, räknat från första genererade biten till slutet). Medan ett svar strömmar visas en uppskattning med `~`.
 
 Den har också en sessionsvakt: när en ny, orelaterad uppgift skrivs in i en stor kontext föreslår den att starta en ny session.
 
